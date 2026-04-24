@@ -1,0 +1,206 @@
+```html
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Al-Bud Ilmi | Professional Literasi BSA</title>
+    
+    <!-- Dependencies -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Noto+Serif:wght@400;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; -webkit-tap-highlight-color: transparent; overflow-x: hidden; }
+        .font-serif { font-family: 'Noto Serif', serif; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        [contenteditable]:empty:before { content: attr(placeholder); color: #4b5563; opacity: 0.5; }
+        .animate-float { animation: float 6s ease-in-out infinite; }
+        @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+        .red-gradient { background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%); }
+    </style>
+</head>
+<body class="bg-black text-white">
+    <div id="root"></div>
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
+        import { getFirestore, collection, doc, setDoc, getDoc, onSnapshot, query, addDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
+
+        // Konfigurasi Anda
+        const firebaseConfig = {
+            apiKey: "AIzaSyDJ0G2GQPMjtP8atxWDh8yX5kZdDV5UjDA",
+            authDomain: "al-bud-b9af9.firebaseapp.com",
+            projectId: "al-bud-b9af9",
+            storageBucket: "al-bud-b9af9.firebasestorage.app",
+            messagingSenderId: "414499709060",
+            appId: "1:414499709060:web:abd1cd6103174f8cb362d1",
+            measurementId: "G-RRJWTT1035"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        window.db = getFirestore(app);
+        window.auth = getAuth(app);
+        window.fb = { collection, doc, setDoc, getDoc, onSnapshot, query, addDoc, updateDoc, serverTimestamp, signInAnonymously, onAuthStateChanged };
+    </script>
+
+    <!-- React & Lucide -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        const Icon = ({ name, size = 20, className = "" }) => {
+            const LucideIcon = lucide[name];
+            return LucideIcon ? <LucideIcon size={size} className={className} /> : null;
+        };
+
+        const APP_ID = 'albud-v3-main';
+        const CATEGORIES = [
+            { id: 'Sastra', icon: 'PenTool' },
+            { id: 'Linguistik', icon: 'Languages' },
+            { id: 'Opini', icon: 'MessageSquare' },
+            { id: 'Agama', icon: 'Sparkles' }
+        ];
+
+        function App() {
+            const [user, setUser] = useState(null);
+            const [view, setView] = useState('home');
+            const [posts, setPosts] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [activeCat, setActiveCat] = useState('Sastra');
+            const editorRef = useRef(null);
+
+            useEffect(() => {
+                const init = async () => {
+                    if (!window.fb) return;
+                    await window.fb.signInAnonymously(window.auth);
+                    window.fb.onAuthStateChanged(window.auth, (u) => {
+                        const local = localStorage.getItem('albud_user');
+                        if (local) {
+                            setUser(JSON.parse(local));
+                        } else {
+                            setUser({ uid: u.uid, name: 'Tamu', role: 'guest', photo: `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.uid}` });
+                        }
+                        setLoading(false);
+                    });
+
+                    const q = window.fb.query(window.fb.collection(window.db, "artifacts", APP_ID, "public", "data", "posts"));
+                    window.fb.onSnapshot(q, (snap) => {
+                        setPosts(snap.docs.map(d => ({id: d.id, ...d.data()})));
+                    });
+                };
+                
+                const check = setInterval(() => { if (window.fb) { clearInterval(check); init(); } }, 100);
+            }, []);
+
+            const handlePost = async () => {
+                const title = document.getElementById('post-title').value;
+                const content = editorRef.current.innerHTML;
+                if (!title || !editorRef.current.innerText.trim()) return;
+                
+                await window.fb.addDoc(window.fb.collection(window.db, "artifacts", APP_ID, "public", "data", "posts"), {
+                    title, content, category: activeCat, author: user.name, authorPhoto: user.photo,
+                    timestamp: Date.now(), likes: []
+                });
+                setView('home');
+            };
+
+            if (loading) return (
+                <div className="h-screen flex items-center justify-center bg-black">
+                    <div className="w-10 h-10 border-2 border-red-600 border-t-transparent rounded-full animate-spin"></div>
+                </div>
+            );
+
+            return (
+                <div className="min-h-screen bg-black text-white selection:bg-red-600 selection:text-white">
+                    {/* Header */}
+                    <nav className="fixed top-0 inset-x-0 z-50 bg-black/80 backdrop-blur-md border-b border-white/5 h-16 flex items-center justify-between px-6">
+                        <div className="flex items-center gap-2" onClick={() => setView('home')}>
+                            <div className="w-8 h-8 bg-red-600 rounded-lg flex items-center justify-center"><Icon name="Book" size={16}/></div>
+                            <span className="font-black italic tracking-tighter text-lg uppercase">Al-Bud</span>
+                        </div>
+                        <img src={user.photo} className="w-8 h-8 rounded-full border border-red-600" onClick={() => setView('profile')}/>
+                    </nav>
+
+                    <main className="max-w-xl mx-auto pt-24 pb-32 px-6">
+                        {view === 'home' && (
+                            <div className="space-y-10 animate-in fade-in duration-500">
+                                <div className="space-y-2">
+                                    <h1 className="text-5xl font-black italic tracking-tighter leading-none">RUANG <br/><span className="text-red-600">LITERASI</span></h1>
+                                    <p className="text-[10px] font-black uppercase tracking-[0.4em] opacity-30">BSA Professional Hub</p>
+                                </div>
+
+                                <div className="flex gap-2 overflow-x-auto no-scrollbar py-2">
+                                    {CATEGORIES.map(c => (
+                                        <button key={c.id} onClick={() => setActiveCat(c.id)} className={`px-5 py-2.5 rounded-full text-[9px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${activeCat === c.id ? 'bg-red-600 text-white' : 'bg-white/5 text-white/40'}`}>{c.id}</button>
+                                    ))}
+                                </div>
+
+                                <div className="space-y-6">
+                                    {posts.filter(p => p.category === activeCat).map(p => (
+                                        <div key={p.id} className="p-6 rounded-[2rem] border border-white/5 bg-white/[0.02] space-y-4">
+                                            <div className="flex items-center gap-2">
+                                                <img src={p.authorPhoto} className="w-5 h-5 rounded-full" />
+                                                <span className="text-[8px] font-black uppercase tracking-widest opacity-40">{p.author}</span>
+                                            </div>
+                                            <h3 className="text-xl font-black tracking-tight uppercase">{p.title}</h3>
+                                            <div className="text-sm font-serif leading-relaxed opacity-50 line-clamp-3" dangerouslySetInnerHTML={{__html: p.content}} />
+                                        </div>
+                                    ))}
+                                    {posts.filter(p => p.category === activeCat).length === 0 && <div className="text-center py-20 opacity-10 font-black uppercase text-[10px] tracking-widest">Belum ada karya</div>}
+                                </div>
+                            </div>
+                        )}
+
+                        {view === 'write' && (
+                            <div className="space-y-6 animate-in slide-in-from-bottom-10 duration-500">
+                                <div className="flex justify-between items-center">
+                                    <h2 className="text-2xl font-black italic uppercase tracking-tighter">Tulis <span className="text-red-600">Karya</span></h2>
+                                    <select className="bg-transparent text-[10px] font-black uppercase outline-none text-red-600" value={activeCat} onChange={e => setActiveCat(e.target.value)}>
+                                        {CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.id}</option>)}
+                                    </select>
+                                </div>
+                                <div className="p-8 rounded-[2.5rem] bg-white/[0.03] border border-white/5 min-h-[450px]">
+                                    <input id="post-title" placeholder="JUDUL..." className="w-full bg-transparent text-3xl font-black outline-none mb-6 placeholder:opacity-10 uppercase tracking-tighter" />
+                                    <div ref={editorRef} contentEditable placeholder="Mulailah merangkai kata..." className="outline-none font-serif text-lg leading-relaxed opacity-60" />
+                                </div>
+                                <button onClick={handlePost} className="w-full py-5 bg-red-600 text-white rounded-2xl font-black uppercase tracking-[0.2em] text-[11px] shadow-xl shadow-red-600/20 active:scale-95 transition-all">Terbitkan Sekarang</button>
+                            </div>
+                        )}
+
+                        {view === 'profile' && (
+                            <div className="flex flex-col items-center py-10 space-y-6 animate-in fade-in">
+                                <img src={user.photo} className="w-24 h-24 rounded-full border-2 border-red-600 p-1 shadow-2xl" />
+                                <div className="text-center">
+                                    <h3 className="text-2xl font-black uppercase tracking-tight">{user.name}</h3>
+                                    <p className="text-[10px] font-black text-red-600 tracking-widest uppercase mt-1">Level: {user.role}</p>
+                                </div>
+                                <button onClick={() => { localStorage.removeItem('albud_user'); window.location.reload(); }} className="px-8 py-3 border border-red-600 text-red-600 rounded-xl font-black uppercase text-[10px] tracking-widest hover:bg-red-600 hover:text-white transition-all">Keluar Sesi</button>
+                            </div>
+                        )}
+                    </main>
+
+                    {/* Bottom Nav */}
+                    <div className="fixed bottom-8 left-1/2 -translate-x-1/2 bg-zinc-900/90 backdrop-blur-xl border border-white/5 px-4 py-3 rounded-full flex items-center gap-2 shadow-2xl z-50">
+                        <button onClick={() => setView('home')} className={`p-4 rounded-full transition-all ${view === 'home' ? 'bg-red-600 text-white' : 'text-zinc-500'}`}><Icon name="Home"/></button>
+                        <button onClick={() => setView('write')} className={`p-4 rounded-full transition-all ${view === 'write' ? 'bg-red-600 text-white' : 'text-zinc-500'}`}><Icon name="Plus"/></button>
+                        <button onClick={() => setView('profile')} className={`p-4 rounded-full transition-all ${view === 'profile' ? 'bg-red-600 text-white' : 'text-zinc-500'}`}><Icon name="User"/></button>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
+
+```
